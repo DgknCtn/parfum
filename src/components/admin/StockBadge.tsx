@@ -14,7 +14,7 @@ const config = {
 export function StockBadge({ status }: StockBadgeProps) {
   const { label, style } = config[status] ?? config.TUTARSIZ
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium" style={style}>
+    <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[11px] font-medium" style={style}>
       {label}
     </span>
   )
@@ -30,7 +30,7 @@ export function GenderBadge({ gender }: { gender: string }) {
   const { label, color } = map[gender] ?? map.BELIRTILMEMIS
   return (
     <span
-      className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium"
+      className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[11px] font-medium"
       style={{ background: `${color}18`, color, border: `1px solid ${color}30` }}
     >
       {label}

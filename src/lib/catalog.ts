@@ -1,6 +1,7 @@
 import type { Prisma, StockStatus, GenderCategory } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import type { CatalogParams } from "@/lib/schemas"
+import { matchesQuery } from "@/lib/text"
 
 /** PRD: parfüm public değilse hiçbir public sorguda görünmez. */
 export const publicPerfumeWhere = { publicVisible: true, deletedAt: null } satisfies Prisma.PerfumeWhereInput
@@ -65,55 +66,68 @@ async function stockByPerfume(perfumes: { id: string; name: string; brandName: s
 const STOCK_ORDER: Record<string, number> = { available: 0, low: 1, out: 2, none: 3 }
 const GENDER_ORDER: Record<GenderCategory, number> = { KADIN: 0, ERKEK: 1, UNISEX: 2, BELIRTILMEMIS: 3 }
 
-export async function getCatalog(params: CatalogParams) {
-  const q = params.q
+/**
+ * Katalog listesi + filtre sayıları. Arama bellekte yapılır: Postgres ILIKE "Hacıvat"ı "hacivat" ile,
+ * "Christian Dior" + "Sauvage"ı "dior sauvage" ile eşleştiremiyor. Kişisel koleksiyon ölçeğinde tüm
+ * public parfümleri okumak ucuzdur ve filtre sayılarını da aynı sorgudan üretir.
+ */
+export async function getCatalogPage(params: CatalogParams) {
   const perfumes = await prisma.perfume.findMany({
-    where: {
-      ...publicPerfumeWhere,
-      ...(params.gender ? { genderCategory: params.gender } : {}),
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { brandName: { contains: q, mode: "insensitive" } },
-              { description: { contains: q, mode: "insensitive" } },
-              { topNotes: { contains: q, mode: "insensitive" } },
-              { middleNotes: { contains: q, mode: "insensitive" } },
-              { baseNotes: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
+    where: publicPerfumeWhere,
     select: {
       id: true,
       name: true,
       brandName: true,
       genderCategory: true,
       description: true,
+      topNotes: true,
+      middleNotes: true,
+      baseNotes: true,
       slug: true,
       coverImageUrl: true,
       batches: {
         where: publicBatchWhere,
         orderBy: { productionDate: "desc" },
-        take: 1,
-        select: { essenceRatio: true, totalVolumeMl: true, batchLabel: true, productionDate: true, productionDateUnknown: true },
+        select: {
+          essenceRatio: true,
+          totalVolumeMl: true,
+          essenceVolumeMl: true,
+          alcoholVolumeMl: true,
+          waterVolumeMl: true,
+          batchLabel: true,
+          productionDate: true,
+          productionDateUnknown: true,
+          notes: true,
+        },
       },
     },
   })
 
   const stock = await stockByPerfume(perfumes)
-  let items = perfumes.map((p) => {
-    const latest = p.batches[0] ?? null
-    return {
-      ...p,
-      latestBatch: latest,
-      latestBatchDate: latest && !latest.productionDateUnknown ? latest.productionDate : null,
-      stock: stock.get(p.id) ?? null,
-    }
-  })
+  const matched = perfumes
+    .filter((p) => !params.q || matchesQuery([p.brandName, p.name, p.description, p.topNotes, p.middleNotes, p.baseNotes, ...p.batches.map((b) => b.notes)], params.q))
+    .map(({ batches, ...p }) => {
+      const latest = batches[0] ?? null
+      return {
+        ...p,
+        batchCount: batches.length,
+        latestBatch: latest,
+        latestBatchDate: latest && !latest.productionDateUnknown ? latest.productionDate : null,
+        stock: stock.get(p.id) ?? null,
+      }
+    })
 
-  if (params.stock) items = items.filter((i) => i.stock === params.stock)
+  // Her filtre grubunun sayıları, diğer grubun seçimi uygulanmış haliyle hesaplanır
+  const inStock = matched.filter((i) => !params.stock || i.stock === params.stock)
+  const inGender = matched.filter((i) => !params.gender || i.genderCategory === params.gender)
+  const counts = {
+    genderAll: inStock.length,
+    gender: Object.fromEntries((["KADIN", "ERKEK", "UNISEX"] as const).map((g) => [g, inStock.filter((i) => i.genderCategory === g).length])) as Record<"KADIN" | "ERKEK" | "UNISEX", number>,
+    stockAll: inGender.length,
+    stock: Object.fromEntries((["available", "low", "out"] as const).map((s) => [s, inGender.filter((i) => i.stock === s).length])) as Record<PublicStock, number>,
+  }
 
+  const items = inStock.filter((i) => !params.gender || i.genderCategory === params.gender)
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "tr")
   items.sort((a, b) => {
     switch (params.sort) {
@@ -127,7 +141,11 @@ export async function getCatalog(params: CatalogParams) {
         return (b.latestBatchDate?.getTime() ?? 0) - (a.latestBatchDate?.getTime() ?? 0) || byName(a, b)
     }
   })
-  return items
+  return { items, counts, total: perfumes.length }
+}
+
+export async function getCatalog(params: CatalogParams) {
+  return (await getCatalogPage(params)).items
 }
 export type CatalogItem = Awaited<ReturnType<typeof getCatalog>>[number]
 
@@ -163,7 +181,19 @@ export async function getSimilarPerfumes(perfume: { id: string; genderCategory: 
     },
     orderBy: [{ latestBatchDate: { sort: "desc", nulls: "last" } }, { name: "asc" }],
     take,
-    select: { id: true, name: true, brandName: true, slug: true, genderCategory: true },
+    select: {
+      id: true,
+      name: true,
+      brandName: true,
+      slug: true,
+      genderCategory: true,
+      batches: {
+        where: publicBatchWhere,
+        orderBy: { productionDate: "desc" },
+        take: 1,
+        select: { essenceRatio: true, essenceVolumeMl: true, alcoholVolumeMl: true, waterVolumeMl: true },
+      },
+    },
   })
   const stock = await stockByPerfume(items)
   return items.map((i) => ({ ...i, stock: stock.get(i.id) ?? null }))

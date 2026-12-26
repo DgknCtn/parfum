@@ -172,3 +172,80 @@
 @keyframes shimmer {
   to { background-position: 200% center; }
 }
+
+/* Admin tabloları: telefonda her satır, etiketli bir karta dönüşür (data-label → sütun adı) */
+@media (max-width: 767px) {
+  .rtable,
+  .rtable tbody {
+    display: block;
+    min-width: 0;
+  }
+  .rtable thead {
+    display: none;
+  }
+  .rtable tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.625rem 1rem;
+    padding: 0.875rem 1rem;
+    position: relative;
+  }
+  .rtable td {
+    display: block;
+    padding: 0;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .rtable td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-instrument), sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--text-muted-warm);
+  }
+  .rtable td.rt-title,
+  .rtable td.rt-wide,
+  .rtable td.rt-actions {
+    grid-column: 1 / -1;
+  }
+  .rtable td.rt-empty {
+    display: none;
+  }
+  .rtable td.rt-title {
+    order: -1;
+    font-size: 1rem;
+    padding-right: 2rem;
+  }
+  .rtable td.rt-check {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    z-index: 1;
+  }
+  .rtable td.rt-actions button {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+.admin-theme input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

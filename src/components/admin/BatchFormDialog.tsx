@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "sonner"
 import { AlertCircle, AlertTriangle, Calculator, CheckCircle2, RotateCcw } from "lucide-react"
-import { api, fmtMl, todayIstanbul } from "@/lib/client-api"
+import { api, fmtMl, fmtPct, todayIstanbul } from "@/lib/client-api"
+import { foldText, formatBatchLabel, lastBatchNumber } from "@/lib/text"
 
 export interface BatchLike {
   id: string
@@ -39,7 +40,9 @@ interface EssenceOption extends Option {
   currentVolumeMl: number
 }
 
-type Mode = { kind: "create" } | { kind: "copy"; from: BatchLike } | { kind: "edit"; batch: BatchLike }
+type HistoryBatch = BatchLike & { perfume: { id: string; name: string }; essence: { id: string; name: string } }
+
+type Mode = { kind: "create"; perfumeId?: string } | { kind: "copy"; from: BatchLike } | { kind: "edit"; batch: BatchLike }
 
 interface FormState {
   perfumeId: string
@@ -86,7 +89,7 @@ export function BatchFormDialog({
 }) {
   const src = mode.kind === "edit" ? mode.batch : mode.kind === "copy" ? mode.from : null
   const initial = (): FormState => ({
-    perfumeId: fixedPerfumeId ?? src?.perfume?.id ?? src?.perfumeId ?? "",
+    perfumeId: fixedPerfumeId ?? (mode.kind === "create" ? mode.perfumeId : undefined) ?? src?.perfume?.id ?? src?.perfumeId ?? "",
     essenceId: src?.essence?.id ?? src?.essenceId ?? "",
     batchLabel: mode.kind === "edit" ? src!.batchLabel : "",
     productionDate:
@@ -112,6 +115,60 @@ export function BatchFormDialog({
   const [negativeReason, setNegativeReason] = useState("")
   const [allowNegative, setAllowNegative] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
+
+  // Yeni üretimde geçmiş partiler okunur: parti adı önerisi + seçilen parfümün son reçetesi
+  const [history, setHistory] = useState<HistoryBatch[]>([])
+  const [loadedFrom, setLoadedFrom] = useState<string | null>(null)
+  // Kullanıcının elle değiştirdiği alanlar otomatik doldurmayla ezilmez
+  const touched = useRef({ recipe: false, essence: false, label: false })
+
+  /** Parfümün son reçetesini (yoksa aynı adlı esansı) forma uygular. */
+  function withPerfumeDefaults(f: FormState, perfumeId: string, batches: HistoryBatch[]): FormState {
+    const next = { ...f, perfumeId }
+    if (mode.kind !== "create") return next
+    const last = batches.find((b) => b.perfume.id === perfumeId) // API en yeniden eskiye sıralı döner
+    if (!touched.current.essence) {
+      const p = perfumes.find((x) => x.id === perfumeId)
+      const names = p ? [p.name, `${p.brandName ?? ""} ${p.name}`].map(foldText) : []
+      next.essenceId = essences.find((e) => e.id === last?.essence.id)?.id ?? essences.find((e) => names.includes(foldText(e.name)))?.id ?? ""
+    }
+    if (last && !touched.current.recipe) {
+      next.totalVolumeMl = String(last.totalVolumeMl)
+      next.essenceRatio = String(r2(last.essenceRatio * 100))
+      next.essenceVolumeMl = String(last.essenceVolumeMl)
+      next.alcoholVolumeMl = String(last.alcoholVolumeMl)
+      next.waterVolumeMl = String(last.waterVolumeMl)
+      const rest = last.alcoholVolumeMl + last.waterVolumeMl
+      if (rest > 0) next.waterShare = String(r2((last.waterVolumeMl / rest) * 100))
+      setLoadedFrom(`${formatBatchLabel(last.batchLabel)}, ${fmtMl(last.totalVolumeMl)}, ${fmtPct(last.essenceRatio)}`)
+    } else setLoadedFrom(null)
+    return next
+  }
+
+  useEffect(() => {
+    if (!open || mode.kind === "edit") return
+    let active = true
+    api<HistoryBatch[]>("/api/admin/batches").then((res) => {
+      if (!active || !res.ok) return
+      setHistory(res.data)
+      const n = lastBatchNumber(res.data.map((b) => b.batchLabel))
+      const lastDate = res.data.find((b) => lastBatchNumber([b.batchLabel]) === n)?.productionDate
+      // Aynı gün üretilenler aynı partiye aittir; başka günse sıradaki numara
+      const sameDay = !!lastDate && new Date(lastDate).toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" }) === todayIstanbul()
+      setForm((f) => {
+        const next = f.perfumeId ? withPerfumeDefaults(f, f.perfumeId, res.data) : { ...f }
+        if (!touched.current.label && !next.batchLabel) next.batchLabel = `${sameDay ? n : n + 1}. Parti`
+        return next
+      })
+    })
+    return () => {
+      active = false
+    }
+    // Bileşen her açılışta yeniden mount edilir; yalnızca açılışta çalışması yeterli
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const lastNo = lastBatchNumber(history.map((b) => b.batchLabel))
 
   const total = num(form.totalVolumeMl)
   const ratioPct = num(form.essenceRatio)
@@ -145,6 +202,8 @@ export function BatchFormDialog({
   }
 
   function setField(field: keyof FormState, value: string) {
+    touched.current.recipe = true
+    setLoadedFrom(null)
     const next = { ...form, [field]: value }
     let d = dirty
     if (field === "essenceVolumeMl" || field === "alcoholVolumeMl" || field === "waterVolumeMl") {
@@ -261,7 +320,7 @@ export function BatchFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
-      <DialogContent className="max-w-lg sm:max-w-lg" style={{ background: "var(--ivory)", borderColor: "var(--border)" }}>
+      <DialogContent className="max-md:max-w-[calc(100%-1rem)] sm:max-w-lg" style={{ background: "var(--ivory)", borderColor: "var(--border)" }}>
         <DialogHeader>
           <DialogTitle style={{ fontFamily: "var(--font-gloock)", color: "var(--charcoal)" }}>
             <Calculator size={16} className="inline mr-2" style={{ color: "var(--gold)" }} />
@@ -270,7 +329,7 @@ export function BatchFormDialog({
         </DialogHeader>
 
         <form
-          className="space-y-4 mt-1 max-h-[72vh] overflow-y-auto pr-1"
+          className="space-y-4 mt-1 max-h-[78dvh] overflow-y-auto pr-1"
           onSubmit={(e) => {
             e.preventDefault()
             handleSave()
@@ -283,7 +342,7 @@ export function BatchFormDialog({
                 <Label htmlFor="bf-perfume" className={lbl} style={muted}>
                   Parfüm
                 </Label>
-                <Select value={form.perfumeId} onValueChange={(v) => setForm((f) => ({ ...f, perfumeId: (v as string) ?? "" }))}>
+                <Select value={form.perfumeId} onValueChange={(v) => setForm(withPerfumeDefaults(form, (v as string) ?? "", history))}>
                   <SelectTrigger id="bf-perfume" className="mt-1 w-full" aria-invalid={!!errors.perfumeId}>
                     <SelectValue placeholder="Seç...">
                       {(v: string) => perfumes.find((p) => p.id === v)?.name ?? "Seç..."}
@@ -304,7 +363,10 @@ export function BatchFormDialog({
               <Label htmlFor="bf-essence" className={lbl} style={muted}>
                 Esans
               </Label>
-              <Select value={form.essenceId} onValueChange={(v) => setForm((f) => ({ ...f, essenceId: (v as string) ?? "" }))}>
+              <Select value={form.essenceId} onValueChange={(v) => {
+                  touched.current.essence = true
+                  setForm((f) => ({ ...f, essenceId: (v as string) ?? "" }))
+                }}>
                 <SelectTrigger id="bf-essence" className="mt-1 w-full" aria-invalid={!!errors.essenceId}>
                   <SelectValue placeholder="Seç...">
                     {(v: string) => essences.find((e) => e.id === v)?.name ?? "Seç..."}
@@ -376,8 +438,29 @@ export function BatchFormDialog({
               <Label htmlFor="bf-label" className={lbl} style={muted}>
                 Parti Adı
               </Label>
-              <Input id="bf-label" value={form.batchLabel} onChange={(e) => setForm((f) => ({ ...f, batchLabel: e.target.value }))} className="mt-1" placeholder="7. Parti" maxLength={100} aria-invalid={!!errors.batchLabel} />
+              <Input id="bf-label" value={form.batchLabel} onChange={(e) => {
+                  touched.current.label = true
+                  setForm((f) => ({ ...f, batchLabel: e.target.value }))
+                }} className="mt-1" placeholder="7. Parti" maxLength={100} aria-invalid={!!errors.batchLabel} />
               {err("batchLabel")}
+              {mode.kind !== "edit" && lastNo > 0 && (
+                <div className="flex gap-1.5 mt-1.5 text-xs" style={muted}>
+                  {[lastNo, lastNo + 1].map((n, i) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={form.batchLabel === `${n}. Parti`}
+                      onClick={() => {
+                        touched.current.label = true
+                        setForm((f) => ({ ...f, batchLabel: `${n}. Parti` }))
+                      }}
+                      className="px-2 py-1 rounded border aria-pressed:border-[#75602F] aria-pressed:text-[#75602F] aria-pressed:font-medium"
+                    >
+                      {n}. Parti ({i === 0 ? "son" : "yeni"})
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
               <Label htmlFor="bf-date" className={lbl} style={muted}>
@@ -396,15 +479,20 @@ export function BatchFormDialog({
           <fieldset className="rounded-lg p-4 space-y-3" style={{ background: "rgba(201,168,92,0.06)", border: "1px solid rgba(201,168,92,0.25)" }}>
             <legend className="sr-only">Reçete hesaplama</legend>
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium tracking-wide uppercase" style={{ color: "#8B7140" }}>
+              <p className="text-xs font-medium tracking-wide uppercase" style={{ color: "#75602F" }}>
                 <Calculator size={11} className="inline mr-1" /> Hesaplama
               </p>
               {dirty.size > 0 && (
-                <button type="button" onClick={resetCalc} className="text-[11px] inline-flex items-center gap-1 hover:underline" style={{ color: "#8B7140" }}>
+                <button type="button" onClick={resetCalc} className="text-[11px] inline-flex items-center gap-1 hover:underline" style={{ color: "#75602F" }}>
                   <RotateCcw size={11} /> Oranla yeniden hesapla
                 </button>
               )}
             </div>
+            {loadedFrom && (
+              <p className="text-xs" style={{ color: "#75602F" }} role="status">
+                Son reçete yüklendi: {loadedFrom}
+              </p>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div>
                 <Label htmlFor="bf-total" className="text-xs" style={muted}>
@@ -435,7 +523,7 @@ export function BatchFormDialog({
                 ] as const
               ).map(([field, label]) => (
                 <div key={field}>
-                  <Label htmlFor={`bf-${field}`} className="text-xs" style={{ color: field === "essenceVolumeMl" ? "#8B7140" : "var(--text-muted-warm)" }}>
+                  <Label htmlFor={`bf-${field}`} className="text-xs" style={{ color: field === "essenceVolumeMl" ? "#75602F" : "var(--text-muted-warm)" }}>
                     {label}
                     {dirty.has(field) && <span className="ml-1 text-[10px]">(elle)</span>}
                   </Label>
@@ -491,7 +579,7 @@ export function BatchFormDialog({
           )}
 
           <Button type="submit" disabled={saving || (!!stock && !stock.ok && !allowNegative)} className="w-full" style={{ background: "var(--charcoal)", color: "var(--ivory)" }}>
-            {saving ? "Kaydediliyor..." : mode.kind === "edit" ? "Değişiklikleri Kaydet & Stoğu Güncelle" : "Üretimi Kaydet & Stoğu Düş"}
+            {saving ? "Kaydediliyor..." : mode.kind === "edit" ? "Değişiklikleri kaydet" : "Üretimi kaydet ve stoktan düş"}
           </Button>
         </form>
       </DialogContent>

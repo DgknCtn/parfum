@@ -19,7 +19,7 @@ export default async function PublicLayout({ children }: { children: React.React
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2 shrink-0" aria-label="Atelier Parfum ana sayfa">
-            <span className="text-[10px] tracking-[0.35em] uppercase" style={{ color: "var(--gold)" }}>
+            <span lang="en" className="text-[10px] tracking-[0.35em] uppercase" style={{ color: "var(--gold)" }}>
               Atelier
             </span>
             <span
@@ -29,17 +29,16 @@ export default async function PublicLayout({ children }: { children: React.React
               Parfum
             </span>
           </Link>
-          <nav aria-label="Kategoriler" className="flex items-center gap-4 sm:gap-6 text-xs tracking-wide">
+          <nav aria-label="Ana menü" className="flex items-center gap-1 text-sm">
             {[
-              ["KADIN", "Kadın"],
-              ["ERKEK", "Erkek"],
-              ["UNISEX", "Unisex"],
-            ].map(([value, label]) => (
+              ["/", "Koleksiyon"],
+              ["/karsilastir", "Karşılaştır"],
+            ].map(([href, label]) => (
               <Link
-                key={value}
-                href={`/?gender=${value}`}
-                className="py-2 transition-colors hover:text-[var(--gold)] focus-visible:text-[var(--gold)]"
-                style={{ color: "var(--text-muted-warm)" }}
+                key={href}
+                href={href}
+                className="px-3 py-2.5 rounded-md transition-colors hover:text-[var(--gold)] focus-visible:outline-2 focus-visible:outline-[var(--gold)]"
+                style={{ color: "var(--ivory-muted)" }}
               >
                 {label}
               </Link>
@@ -53,7 +52,7 @@ export default async function PublicLayout({ children }: { children: React.React
 
       {/* Footer */}
       <footer
-        className="mt-24 py-12 border-t"
+        className="mt-12 py-10 border-t"
         style={{ borderColor: "rgba(201,168,92,0.1)" }}
       >
         <div className="max-w-6xl mx-auto px-6 text-center">

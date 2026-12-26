@@ -1,6 +1,8 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { BatchFormDialog, type BatchLike } from "@/components/admin/BatchFormDialog"
@@ -8,6 +10,7 @@ import { useConfirm } from "@/components/admin/ConfirmDialog"
 import { toast } from "sonner"
 import { Plus, Package, Trash2, Pencil, Copy, Eye, EyeOff, ArrowUpDown, AlertTriangle, CheckSquare, Globe } from "lucide-react"
 import { api, fmtDate, fmtMl, fmtPct } from "@/lib/client-api"
+import { formatBatchLabel, matchesQuery } from "@/lib/text"
 
 interface Batch extends BatchLike {
   perfume: { id: string; name: string; brandName: string | null }
@@ -27,6 +30,19 @@ interface Essence {
 type SortKey = "date" | "perfume" | "ratio" | "volume"
 
 export default function BatchesPage() {
+  return (
+    <Suspense fallback={null}>
+      <BatchesInner />
+    </Suspense>
+  )
+}
+
+function BatchesInner() {
+  const router = useRouter()
+  const sp = useSearchParams()
+  // /admin/batches?yeni=1&parfum=<id> → form açık (ve parfüm seçili) gelir
+  const wantsNew = sp.get("yeni") === "1"
+  const presetPerfumeId = sp.get("parfum") ?? undefined
   const confirm = useConfirm()
   const [batches, setBatches] = useState<Batch[]>([])
   const [perfumes, setPerfumes] = useState<Perfume[]>([])
@@ -91,13 +107,17 @@ export default function BatchesPage() {
     fetchData()
   }, [])
 
+  useEffect(() => {
+    if (!wantsNew || loading) return
+    setDialogState((prev) => ({ open: true, key: prev.key + 1, mode: { kind: "create", perfumeId: presetPerfumeId } }))
+    router.replace("/admin/batches", { scroll: false })
+  }, [wantsNew, presetPerfumeId, loading, router])
+
   const rows = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase("tr-TR")
     const filtered = batches.filter((b) => {
       if (visibility === "public" && !b.publicVisible) return false
       if (visibility === "hidden" && b.publicVisible) return false
-      if (!q) return true
-      return [b.perfume.name, b.perfume.brandName ?? "", b.essence.name, b.batchLabel].some((s) => s.toLocaleLowerCase("tr-TR").includes(q))
+      return matchesQuery([b.perfume.brandName, b.perfume.name, b.essence.name, b.batchLabel], search)
     })
     const val = (b: Batch) =>
       sort.key === "date" ? new Date(b.productionDate).getTime() : sort.key === "perfume" ? b.perfume.name : sort.key === "ratio" ? b.essenceRatio : b.totalVolumeMl
@@ -141,7 +161,7 @@ export default function BatchesPage() {
   }
 
   const sortTh = (k: SortKey, children: React.ReactNode) => (
-    <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={{ color: "var(--text-muted-warm)" }} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+    <th className="text-left px-4 py-3 text-xs font-medium" style={{ color: "var(--text-muted-warm)" }} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-[var(--charcoal)]">
         {children}
         <ArrowUpDown size={11} aria-hidden />
@@ -149,7 +169,7 @@ export default function BatchesPage() {
     </th>
   )
   const th = (children?: React.ReactNode) => (
-    <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={{ color: "var(--text-muted-warm)" }}>
+    <th className="text-left px-4 py-3 text-xs font-medium" style={{ color: "var(--text-muted-warm)" }}>
       {children}
     </th>
   )
@@ -162,13 +182,13 @@ export default function BatchesPage() {
             Üretim Partileri
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-muted-warm)" }}>
-            {batches.length} üretim kaydı · {batches.filter((b) => b.publicVisible).length} public
+            {loading ? "Yükleniyor..." : `${batches.length} üretim kaydı, ${batches.filter((b) => b.publicVisible).length} tanesi public`}
           </p>
         </div>
-        <div className="flex gap-2 flex-wrap shrink-0">
+        <div className="flex gap-2 flex-wrap">
           {batches.some((b) => !b.publicVisible) && (
             <Button variant="outline" size="sm" onClick={publishAllOfPublicPerfumes} style={{ borderColor: "rgba(34,197,94,0.4)", color: "#15803d" }}>
-              <Globe size={13} className="mr-1.5" /> Public parfümlerin partilerini yayınla
+              <Globe size={13} className="mr-1.5" /> Gizli partileri yayınla
             </Button>
           )}
           <Button onClick={() => setDialog({ open: true, mode: { kind: "create" } })} style={{ background: "var(--charcoal)", color: "var(--ivory)" }}>
@@ -180,7 +200,7 @@ export default function BatchesPage() {
       {batches.length > 0 && batches.every((b) => !b.publicVisible) && (
         <div role="status" className="flex items-start gap-2 rounded-lg px-4 py-3 text-sm" style={{ background: "rgba(234,179,8,0.1)", border: "1px solid rgba(234,179,8,0.35)", color: "#854d0e" }}>
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          Hiçbir parti public değil — public katalogda reçete oranları görünmüyor. Yayınlamak istediğin partileri seç veya &quot;Public parfümlerin partilerini yayınla&quot; butonunu kullan.
+          Hiçbir parti public değil — public katalogda reçete oranları görünmüyor. Yayınlamak istediğin partileri seç veya &quot;Gizli partileri yayınla&quot; butonunu kullan.
         </div>
       )}
 
@@ -265,8 +285,8 @@ export default function BatchesPage() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[760px]">
+          <div className="relative overflow-x-auto">
+            <table className="rtable w-full text-sm md:min-w-[760px]">
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--ivory)" }}>
                   <th className="px-4 py-3 w-10">
@@ -292,36 +312,38 @@ export default function BatchesPage() {
               <tbody>
                 {rows.map((b, i) => (
                   <tr key={b.id} style={{ borderBottom: i < rows.length - 1 ? "1px solid var(--border)" : "none", opacity: busyId === b.id ? 0.5 : 1, background: selected.has(b.id) ? "rgba(201,168,92,0.04)" : undefined }}>
-                    <td className="px-4 py-3">
+                    <td className="rt-check px-4 py-3">
                       <input type="checkbox" aria-label={`${b.perfume.name} ${b.batchLabel} seç`} className="accent-[var(--gold)]" checked={selected.has(b.id)} onChange={() => toggleSelect(b.id)} />
                     </td>
-                    <td className="px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
-                      {b.perfume.name}
+                    <td className="rt-title px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
+                      <Link href={`/admin/perfumes/${b.perfume.id}`} className="hover:underline">
+                        {b.perfume.name}
+                      </Link>
                       {b.perfume.brandName && (
                         <span className="block text-[11px] font-normal" style={{ color: "var(--text-muted-warm)" }}>
                           {b.perfume.brandName}
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs" style={{ color: "var(--text-muted-warm)" }}>
+                    <td data-label="Esans" className="rt-wide px-4 py-3 text-xs" style={{ color: "var(--text-muted-warm)" }}>
                       {b.essence.name}
                     </td>
-                    <td className="px-4 py-3 text-xs" style={{ color: "var(--charcoal)" }}>
-                      {b.batchLabel}
+                    <td data-label="Parti" className="px-4 py-3 text-xs" style={{ color: "var(--charcoal)" }}>
+                      {formatBatchLabel(b.batchLabel)}
                     </td>
-                    <td className="px-4 py-3 text-xs" style={{ color: b.productionDateUnknown ? "#854d0e" : "var(--text-muted-warm)" }}>
+                    <td data-label="Tarih" className="px-4 py-3 text-xs" style={{ color: b.productionDateUnknown ? "#854d0e" : "var(--text-muted-warm)" }}>
                       {fmtDate(b.productionDate, b.productionDateUnknown)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs" style={{ color: "var(--charcoal)" }}>
+                    <td data-label="Hacim" className="px-4 py-3 font-mono text-xs" style={{ color: "var(--charcoal)" }}>
                       {fmtMl(b.totalVolumeMl)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs" style={{ color: "#8B7140" }}>
+                    <td data-label="Esans oranı" className="px-4 py-3 font-mono text-xs" style={{ color: "#75602F" }}>
                       {fmtPct(b.essenceRatio)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs" style={{ color: "var(--charcoal)" }}>
+                    <td data-label="Kullanılan esans" className="px-4 py-3 font-mono text-xs" style={{ color: "var(--charcoal)" }}>
                       {fmtMl(b.essenceVolumeMl)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Görünürlük" className="px-4 py-3">
                       <button
                         type="button"
                         onClick={() => toggleVisibility(b)}
@@ -334,7 +356,7 @@ export default function BatchesPage() {
                         {b.publicVisible ? "Public" : "Gizli"}
                       </button>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="rt-actions px-4 py-3">
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => setDialog({ open: true, mode: { kind: "copy", from: b } })} className="p-1.5 rounded hover:bg-blue-50" aria-label={`${b.batchLabel} reçetesini kopyala`} title="Kopyala">
                           <Copy size={13} style={{ color: "#1d4ed8" }} />

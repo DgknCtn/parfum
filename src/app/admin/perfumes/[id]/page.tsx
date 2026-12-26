@@ -8,6 +8,7 @@ import { StockBadge, GenderBadge } from "@/components/admin/StockBadge"
 import { BatchFormDialog, type BatchLike } from "@/components/admin/BatchFormDialog"
 import { useConfirm } from "@/components/admin/ConfirmDialog"
 import { api, fmtDate, fmtMl, fmtPct } from "@/lib/client-api"
+import { formatBatchLabel } from "@/lib/text"
 import { toast } from "sonner"
 import { ArrowLeft, FlaskConical, Globe, EyeOff, Plus, Pencil, Trash2, Copy, Upload, ImageIcon, ExternalLink } from "lucide-react"
 
@@ -147,7 +148,7 @@ export default function PerfumeDetailPage() {
               <p className="text-sm" style={{ color: "var(--text-muted-warm)" }}>{perfume.brandName}</p>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="outline"
               size="sm"
@@ -238,7 +239,7 @@ export default function PerfumeDetailPage() {
         <h2 className="text-lg font-serif mb-3" style={{ color: "var(--charcoal)", fontFamily: "var(--font-gloock)" }}>
           Üretim Partileri
         </h2>
-        <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border)", background: "#fff" }}><div className="overflow-x-auto">
+        <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border)", background: "#fff" }}><div className="relative overflow-x-auto">
           {perfume.batches.length === 0 ? (
             <div className="py-12 text-center" style={{ color: "var(--text-muted-warm)" }}>
               <FlaskConical size={24} className="mx-auto mb-2 opacity-20" />
@@ -248,9 +249,9 @@ export default function PerfumeDetailPage() {
               </Button>
             </div>
           ) : (
-            <table className="w-full text-sm min-w-[640px]">
+            <table className="rtable w-full text-sm md:min-w-[640px]">
               <thead>
-                <tr className="border-b text-xs uppercase tracking-wider" style={{ borderColor: "var(--border)", color: "var(--text-muted-warm)" }}>
+                <tr className="border-b text-xs" style={{ borderColor: "var(--border)", color: "var(--text-muted-warm)" }}>
                   <th className="px-4 py-3 text-left font-medium">Parti</th>
                   <th className="px-4 py-3 text-left font-medium">Tarih</th>
                   <th className="px-4 py-3 text-left font-medium">Esans</th>
@@ -263,24 +264,24 @@ export default function PerfumeDetailPage() {
               <tbody>
                 {perfume.batches.map((batch) => (
                   <tr key={batch.id} className="border-b last:border-0 hover:bg-gray-50/60 transition-colors" style={{ borderColor: "var(--border)" }}>
-                    <td className="px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>{batch.batchLabel}</td>
-                    <td className="px-4 py-3" style={{ color: batch.productionDateUnknown ? "#854d0e" : "var(--text-muted-warm)" }}>
+                    <td className="rt-title px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>{formatBatchLabel(batch.batchLabel)}</td>
+                    <td data-label="Tarih" className="px-4 py-3" style={{ color: batch.productionDateUnknown ? "#854d0e" : "var(--text-muted-warm)" }}>
                       {fmtDate(batch.productionDate, batch.productionDateUnknown)}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Esans" className="rt-wide px-4 py-3">
                       <div style={{ color: "var(--charcoal)" }}>{batch.essence.name}</div>
                       <StockBadge status={batch.essence.status as never} />
                     </td>
-                    <td className="px-4 py-3 text-right" style={{ color: "var(--charcoal)" }}>
+                    <td data-label="Hacim" className="rt-wide px-4 py-3 md:text-right" style={{ color: "var(--charcoal)" }}>
                       <div>{fmtMl(batch.totalVolumeMl)}</div>
                       <div className="text-xs" style={{ color: "var(--text-muted-warm)" }}>
                         E {fmtMl(batch.essenceVolumeMl)} · A {fmtMl(batch.alcoholVolumeMl)} · S {fmtMl(batch.waterVolumeMl)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right font-medium" style={{ color: "var(--charcoal)" }}>
+                    <td data-label="Oran" className="px-4 py-3 md:text-right font-medium" style={{ color: "var(--charcoal)" }}>
                       {fmtPct(batch.essenceRatio)}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td data-label="Public" className="px-4 py-3 md:text-center">
                       <button
                         type="button"
                         onClick={() => toggleBatchVisibility(batch)}
@@ -291,8 +292,8 @@ export default function PerfumeDetailPage() {
                         {batch.publicVisible ? <Globe size={13} style={{ color: "#15803d" }} /> : <EyeOff size={13} style={{ color: "var(--text-muted-warm)" }} />}
                       </button>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="rt-actions px-4 py-3 md:text-right">
+                      <div className="flex items-center md:justify-end gap-1">
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setDialog({ open: true, mode: { kind: "copy", from: batch } })} title="Kopyala" aria-label={`${batch.batchLabel} reçetesini kopyala`}>
                           <Copy size={12} style={{ color: "#1d4ed8" }} />
                         </Button>
