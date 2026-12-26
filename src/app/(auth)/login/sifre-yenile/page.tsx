@@ -27,15 +27,18 @@ export default function ResetPasswordPage() {
     const supabase = createClient()
     const code = new URLSearchParams(window.location.search).get("code")
     ;(async () => {
-      if (code) {
+      // İstemci, adresteki kodu açılışta kendisi oturuma çevirir (detectSessionInUrl) ve kod tek
+      // kullanımlıktır. getSession bu işlemi bekler; kodu yalnızca oturum oluşmadıysa elle deneriz.
+      let { data } = await supabase.auth.getSession()
+      if (!data.session && code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code)
         if (error) {
           setError(authErrorMessage(error))
           setReady("invalid")
           return
         }
+        data = (await supabase.auth.getSession()).data
       }
-      const { data } = await supabase.auth.getSession()
       setReady(data.session ? "ok" : "invalid")
     })()
   }, [])
