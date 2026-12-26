@@ -11,5 +11,6 @@ export function authErrorMessage(error: { message?: string; status?: number; cod
   if (msg.includes("expired") || msg.includes("invalid") || code === "otp_expired")
     return "Bağlantının süresi dolmuş veya geçersiz. Lütfen yeni bir sıfırlama bağlantısı isteyin."
   if (msg.includes("fetch") || msg.includes("network")) return "Sunucuya ulaşılamadı. İnternet bağlantını kontrol et."
-  return "İşlem başarısız oldu. Lütfen tekrar deneyin."
+  // Kod, sorunun nedenini bulabilmek için gösterilir; hassas bilgi içermez
+  return `İşlem başarısız oldu. Lütfen tekrar deneyin.${code ? ` (Hata kodu: ${code})` : ""}`
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { createClient } from "@/lib/supabase/client"
+import { createRecoveryClient } from "@/lib/supabase/recovery"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    const { error } = await createClient().auth.resetPasswordForEmail(email, {
+    const { error } = await createRecoveryClient().auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/login/sifre-yenile`,
     })
     setLoading(false)

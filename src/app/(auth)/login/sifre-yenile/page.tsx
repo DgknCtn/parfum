@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { createRecoveryClient } from "@/lib/supabase/recovery"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -24,21 +24,12 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const supabase = createClient()
-    const code = new URLSearchParams(window.location.search).get("code")
+    const { auth } = createRecoveryClient()
     ;(async () => {
-      // İstemci, adresteki kodu açılışta kendisi oturuma çevirir (detectSessionInUrl) ve kod tek
-      // kullanımlıktır. getSession bu işlemi bekler; kodu yalnızca oturum oluşmadıysa elle deneriz.
-      let { data } = await supabase.auth.getSession()
-      if (!data.session && code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code)
-        if (error) {
-          setError(authErrorMessage(error))
-          setReady("invalid")
-          return
-        }
-        data = (await supabase.auth.getSession()).data
-      }
+      // Bağlantıdaki oturum bilgisini istemci açılışta okur; initialize bu işlemin sonucunu döndürür.
+      const { error } = await auth.initialize()
+      const { data } = await auth.getSession()
+      if (!data.session && error) setError(authErrorMessage(error))
       setReady(data.session ? "ok" : "invalid")
     })()
   }, [])
@@ -49,7 +40,7 @@ export default function ResetPasswordPage() {
     if (password.length < 8) return setError("Şifre en az 8 karakter olmalı.")
     if (password !== confirm) return setError("Şifreler eşleşmiyor.")
     setLoading(true)
-    const supabase = createClient()
+    const supabase = createRecoveryClient()
     const { error } = await supabase.auth.updateUser({ password })
     setLoading(false)
     if (error) return setError(authErrorMessage(error))
