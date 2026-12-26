@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { GenderBadge } from "@/components/admin/StockBadge"
 import { useConfirm } from "@/components/admin/ConfirmDialog"
 import { api, fmtDate, fmtMl } from "@/lib/client-api"
+import { matchesQuery } from "@/lib/text"
 import { toast } from "sonner"
 import { Plus, Search, FlaskConical, Globe, EyeOff, Pencil, Trash2, Download, CheckSquare, ArrowUpDown } from "lucide-react"
 
@@ -186,13 +187,11 @@ function PerfumesInner() {
   }
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase("tr-TR")
     const list = perfumes.filter((p) => {
       if (visibility === "public" && !p.publicVisible) return false
       if (visibility === "hidden" && p.publicVisible) return false
       if (gender !== "all" && p.genderCategory !== gender) return false
-      if (!q) return true
-      return [p.name, p.brandName ?? "", p.topNotes ?? "", p.middleNotes ?? "", p.baseNotes ?? ""].some((s) => s.toLocaleLowerCase("tr-TR").includes(q))
+      return matchesQuery([p.brandName, p.name, p.topNotes, p.middleNotes, p.baseNotes], search)
     })
     const val = (p: Perfume): string | number =>
       sort.key === "name" ? p.name : sort.key === "brand" ? p.brandName ?? "" : sort.key === "batches" ? p._count?.batches ?? 0 : hasDate(p.latestBatchDate) ? new Date(p.latestBatchDate!).getTime() : 0
@@ -250,7 +249,7 @@ function PerfumesInner() {
   }
 
   const sortTh = (k: SortKey, children: React.ReactNode) => (
-    <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={{ color: "var(--text-muted-warm)" }} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+    <th className="text-left px-4 py-3 text-xs font-medium" style={{ color: "var(--text-muted-warm)" }} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-[var(--charcoal)]">
         {children} <ArrowUpDown size={11} aria-hidden />
       </button>
@@ -267,7 +266,7 @@ function PerfumesInner() {
             Parfümler
           </h1>
           <p className="text-sm mt-1" style={muted}>
-            {perfumes.length} parfüm · {perfumes.filter((p) => p.publicVisible).length} public
+            {loading ? "Yükleniyor..." : `${perfumes.length} parfüm, ${perfumes.filter((p) => p.publicVisible).length} tanesi public`}
           </p>
         </div>
         <div className="flex gap-2 shrink-0 flex-wrap">
@@ -361,8 +360,8 @@ function PerfumesInner() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[760px]">
+          <div className="relative overflow-x-auto">
+            <table className="rtable w-full text-sm md:min-w-[760px]">
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--ivory)" }}>
                   <th className="px-4 py-3 w-10">
@@ -370,12 +369,12 @@ function PerfumesInner() {
                   </th>
                   {sortTh("name", "Parfüm Adı")}
                   {sortTh("brand", "Marka")}
-                  <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={muted}>
+                  <th className="text-left px-4 py-3 text-xs font-medium" style={muted}>
                     Cinsiyet
                   </th>
                   {sortTh("batches", "Partiler")}
                   {sortTh("latest", "Son Üretim")}
-                  <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={muted}>
+                  <th className="text-left px-4 py-3 text-xs font-medium" style={muted}>
                     Görünürlük
                   </th>
                   <th className="px-4 py-3">
@@ -386,10 +385,10 @@ function PerfumesInner() {
               <tbody>
                 {filtered.map((p, i) => (
                   <tr key={p.id} style={{ borderBottom: i < filtered.length - 1 ? "1px solid var(--border)" : "none", background: selected.has(p.id) ? "rgba(201,168,92,0.04)" : undefined }}>
-                    <td className="px-4 py-3">
+                    <td className="rt-check px-4 py-3">
                       <input type="checkbox" aria-label={`${p.name} seç`} checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} className="accent-[var(--gold)]" />
                     </td>
-                    <td className="px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
+                    <td className="rt-title px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
                       <Link href={`/admin/perfumes/${p.id}`} className="hover:underline" style={{ color: "var(--charcoal)" }}>
                         {p.name}
                       </Link>
@@ -399,16 +398,16 @@ function PerfumesInner() {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs" style={muted}>
+                    <td data-label="Marka" className="px-4 py-3 text-xs" style={muted}>
                       {p.brandName ?? "—"}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Cinsiyet" className="px-4 py-3">
                       <GenderBadge gender={p.genderCategory} />
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-center" style={muted}>
+                    <td data-label="Parti sayısı" className="px-4 py-3 font-mono text-xs text-center" style={muted}>
                       {p._count?.batches ?? 0}
                     </td>
-                    <td className="px-4 py-3 text-xs" style={muted}>
+                    <td data-label="Son üretim" className="px-4 py-3 text-xs" style={muted}>
                       {hasDate(p.latestBatchDate) ? fmtDate(p.latestBatchDate!) : "—"}
                       {p.agingDays != null &&
                         hasDate(p.latestBatchDate) &&
@@ -424,7 +423,7 @@ function PerfumesInner() {
                           )
                         })()}
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Görünürlük" className="px-4 py-3">
                       <button
                         type="button"
                         onClick={() => togglePublic(p)}
@@ -443,7 +442,7 @@ function PerfumesInner() {
                         )}
                       </button>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="rt-actions max-md:!col-auto max-md:self-end px-4 py-3">
                       <div className="flex items-center gap-2">
                         <button type="button" onClick={() => openEdit(p)} className="p-1.5 rounded hover:bg-gray-100" aria-label={`${p.name} düzenle`} title="Düzenle">
                           <Pencil size={13} style={muted} />

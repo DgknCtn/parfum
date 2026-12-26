@@ -34,7 +34,7 @@ export function StockBadge({ stock, size = "sm" }: { stock: PublicStock | null; 
   return (
     <span
       className={`shrink-0 inline-flex items-center gap-1 rounded-full ${size === "md" ? "text-xs px-3 py-1" : "text-[11px] px-2 py-0.5"}`}
-      style={{ background: `${s.color}12`, color: s.color, border: `1px solid ${s.color}35` }}
+      style={{ background: "rgba(10,10,10,0.72)", color: s.color, border: `1px solid ${s.color}35` }}
     >
       <span aria-hidden="true">{s.icon}</span>
       <span>{STOCK_LABEL[stock]}</span>

@@ -13,6 +13,7 @@ import {
   LogOut,
   Globe,
   X,
+  Plus,
   History,
   ScrollText,
   Settings,
@@ -55,9 +56,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       id="admin-sidebar"
       aria-label="Yönetim menüsü"
       className={[
-        "fixed left-0 top-0 h-full w-56 flex flex-col z-40",
-        "transition-transform duration-200 ease-in-out",
-        open ? "translate-x-0" : "-translate-x-full md:translate-x-0",
+        "fixed left-0 top-0 h-full w-64 md:w-56 flex flex-col z-40 overflow-y-auto",
+        "transition-[translate,visibility] duration-200 ease-in-out",
+        open ? "translate-x-0" : "-translate-x-full invisible md:visible md:translate-x-0",
       ].join(" ")}
       style={{
         background: "var(--obsidian)",
@@ -67,9 +68,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       }}
     >
       {/* Logo */}
-      <div className="px-6 py-8 border-b flex items-start justify-between" style={{ borderColor: "rgba(201,168,92,0.1)" }}>
+      <div className="px-6 py-6 border-b flex items-start justify-between" style={{ borderColor: "rgba(201,168,92,0.1)" }}>
         <div>
-          <div className="text-[10px] tracking-[0.4em] uppercase mb-1" style={{ color: "var(--gold-dim)" }}>
+          <div lang="en" className="text-[10px] tracking-[0.4em] uppercase mb-1" style={{ color: "var(--gold)" }}>
             Atelier
           </div>
           <div
@@ -86,15 +87,22 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <button
           type="button"
           onClick={onClose}
-          className="md:hidden p-1 rounded opacity-50 hover:opacity-100 transition-opacity mt-1"
+          className="md:hidden p-2.5 -mr-2.5 -mt-1 rounded"
           aria-label="Menüyü kapat"
         >
-          <X size={16} style={{ color: "var(--ivory)" }} />
+          <X size={20} style={{ color: "var(--ivory)" }} />
         </button>
       </div>
 
       {/* Nav */}
       <nav className="flex-1 px-3 py-4 space-y-0.5">
+        <Link
+          href="/admin/batches?yeni=1"
+          onClick={handleNavClick}
+          className="flex items-center justify-center gap-2 h-10 mb-3 rounded-md text-sm font-semibold transition-colors bg-[var(--gold)] text-[var(--obsidian)] hover:bg-[var(--gold-light)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gold)]"
+        >
+          <Plus size={15} aria-hidden /> Yeni üretim
+        </Link>
         {navItems.map((item) => {
           const active = pathname.startsWith(item.href)
           const Icon = item.icon
@@ -114,7 +122,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 size={15}
                 style={{ color: active ? "var(--gold)" : "var(--text-muted-warm)" }}
               />
-              <span className="text-xs tracking-wide">{item.label}</span>
+              <span className="text-sm">{item.label}</span>
               {active && (
                 <div
                   className="ml-auto w-1 h-1 rounded-full"

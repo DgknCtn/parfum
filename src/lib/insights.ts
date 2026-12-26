@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma"
 import { findInconsistentEssences } from "@/lib/stock-service"
+import { formatBatchLabel } from "@/lib/text"
 import { COMPONENT_WARN_RATIO, ML_EPSILON, round2 } from "@/lib/stock-calculator"
+
+const tr = (n: number) => round2(n).toLocaleString("tr-TR", { maximumFractionDigits: 2 })
 
 const SIX_MONTHS_MS = 182 * 24 * 3600 * 1000
 
@@ -95,14 +98,14 @@ export async function getDashboardInsights() {
       tone: "warn",
       text:
         n !== null && r
-          ? `${e.name} esansı az stokta (${round2(e.currentVolumeMl)} ml); mevcut reçeteye göre yaklaşık ${n} adet ${round2(r.totalVolumeMl)} ml üretilebilir.`
-          : `${e.name} esansı az stokta (${round2(e.currentVolumeMl)} ml).`,
+          ? `${e.name} esansı az stokta (${tr(e.currentVolumeMl)} ml); mevcut reçeteye göre yaklaşık ${n} adet ${tr(r.totalVolumeMl)} ml üretilebilir.`
+          : `${e.name} esansı az stokta (${tr(e.currentVolumeMl)} ml).`,
       href: "/admin/essences?status=AZ_STOK",
     })
   }
   for (const e of outOfStock.slice(0, 5)) suggestions.push({ tone: "danger", text: `${e.name} esansı bitmiş görünüyor.`, href: "/admin/essences?status=BITTI" })
   for (const m of componentMismatch.slice(0, 5))
-    suggestions.push({ tone: "info", text: `${m.perfumeName} — ${m.batchLabel} reçetesinde toplam ml ile bileşen toplamı arasında ${m.diffMl > 0 ? "+" : ""}${m.diffMl} ml fark var.`, href: `/admin/perfumes/${m.perfumeId}` })
+    suggestions.push({ tone: "info", text: `${m.perfumeName}, ${formatBatchLabel(m.batchLabel)} reçetesinde toplam ml ile bileşen toplamı arasında ${m.diffMl > 0 ? "+" : ""}${tr(m.diffMl)} ml fark var.`, href: `/admin/perfumes/${m.perfumeId}` })
 
   const now = Date.now()
   const stale = [...latestByPerfume.values()]

@@ -34,7 +34,7 @@ export function SearchInput({ defaultValue }: { defaultValue?: string }) {
   return (
     <form
       role="search"
-      className="relative max-w-sm w-full"
+      className="relative w-full lg:max-w-xs"
       onSubmit={(e) => {
         e.preventDefault()
         if (timer.current) clearTimeout(timer.current)
@@ -56,7 +56,7 @@ export function SearchInput({ defaultValue }: { defaultValue?: string }) {
         maxLength={100}
         placeholder="Parfüm, marka veya nota ara..."
         onChange={(e) => onChange(e.target.value)}
-        className="w-full pl-9 pr-9 py-2 rounded-full text-sm outline-none transition-colors bg-white/[0.07] border border-white/[0.15] focus:bg-white/10 focus:border-[rgba(201,168,92,0.6)] placeholder:text-[#a39a8a] [&::-webkit-search-cancel-button]:hidden"
+        className="w-full pl-9 pr-9 h-10 rounded-full text-base sm:text-sm outline-none transition-colors bg-white/[0.07] border border-white/[0.15] focus:bg-white/10 focus:border-[rgba(201,168,92,0.6)] placeholder:text-[#a39a8a] [&::-webkit-search-cancel-button]:hidden"
         style={{ color: "var(--ivory)", caretColor: "var(--gold)" }}
       />
       {value && (
@@ -64,7 +64,7 @@ export function SearchInput({ defaultValue }: { defaultValue?: string }) {
           type="button"
           aria-label="Aramayı temizle"
           onClick={() => onChange("")}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-white/10"
+          className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-white/10"
           style={{ color: "var(--text-muted-warm)" }}
         >
           <X size={14} />

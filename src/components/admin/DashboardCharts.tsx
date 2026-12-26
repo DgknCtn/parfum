@@ -19,7 +19,7 @@ export function DashboardCharts() {
   const [data, setData] = useState<StatsData | null>(null)
 
   useEffect(() => {
-    fetch("/api/admin/dashboard/stats").then(r => r.ok ? r.json() : null).then(setData)
+    fetch("/api/admin/dashboard/stats").then(r => r.ok ? r.json() : null).then(setData).catch(() => {})
   }, [])
 
   if (!data) return null
@@ -33,10 +33,15 @@ export function DashboardCharts() {
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp size={16} style={{ color: "var(--gold)" }} />
           <h2 className="text-base font-serif" style={{ color: "var(--charcoal)", fontFamily: "var(--font-gloock)" }}>
-            Aylık Üretim
+            Aylık üretim
           </h2>
           <span className="text-xs ml-auto" style={{ color: "var(--text-muted-warm)" }}>Son 12 ay</span>
         </div>
+        {data.monthlyProduction.every((d) => d.count === 0) ? (
+          <p className="py-8 text-center text-sm" style={{ color: "var(--text-muted-warm)" }}>
+            Son 12 ayda üretim kaydı yok.
+          </p>
+        ) : (
         <ResponsiveContainer width="100%" height={160}>
           <BarChart data={data.monthlyProduction} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
             <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--text-muted-warm)" }} axisLine={false} tickLine={false} />
@@ -53,6 +58,7 @@ export function DashboardCharts() {
             </Bar>
           </BarChart>
         </ResponsiveContainer>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -60,9 +66,9 @@ export function DashboardCharts() {
         {data.topEssences.length > 0 && (
           <div className="rounded-xl border p-5" style={{ borderColor: "var(--border)", background: "#fff" }}>
             <div className="flex items-center gap-2 mb-4">
-              <Droplets size={16} style={{ color: "#60a5fa" }} />
+              <Droplets size={16} style={{ color: "var(--gold)" }} />
               <h2 className="text-base font-serif" style={{ color: "var(--charcoal)", fontFamily: "var(--font-gloock)" }}>
-                En Çok Kullanılan
+                En çok kullanılan esanslar
               </h2>
             </div>
             <div className="space-y-3">
@@ -72,10 +78,10 @@ export function DashboardCharts() {
                   <div key={i}>
                     <div className="flex justify-between text-xs mb-1">
                       <span style={{ color: "var(--charcoal)" }}>{e.name}</span>
-                      <span className="font-mono" style={{ color: "var(--text-muted-warm)" }}>{e.totalMl} ml</span>
+                      <span className="font-mono" style={{ color: "var(--text-muted-warm)" }}>{e.totalMl.toLocaleString("tr-TR")} ml</span>
                     </div>
                     <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--border)" }}>
-                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: i === 0 ? "#60a5fa" : "rgba(96,165,250,0.4)" }} />
+                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: i === 0 ? "var(--gold)" : "rgba(201,168,92,0.45)" }} />
                     </div>
                   </div>
                 )
@@ -88,9 +94,9 @@ export function DashboardCharts() {
         {data.agingItems.length > 0 && (
           <div className="rounded-xl border p-5" style={{ borderColor: "var(--border)", background: "#fff" }}>
             <div className="flex items-center gap-2 mb-4">
-              <Clock size={16} style={{ color: "#a78bfa" }} />
+              <Clock size={16} style={{ color: "var(--gold)" }} />
               <h2 className="text-base font-serif" style={{ color: "var(--charcoal)", fontFamily: "var(--font-gloock)" }}>
-                Dinlendirme Takvimi
+                Dinlendirme takvimi
               </h2>
             </div>
             <div className="space-y-2.5">
@@ -102,7 +108,7 @@ export function DashboardCharts() {
                       <div className="w-2 h-2 rounded-full shrink-0" style={{ background: isReady ? "#34d399" : item.daysLeft <= 7 ? "#facc15" : "#a78bfa" }} />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium truncate" style={{ color: "var(--charcoal)" }}>{item.name}</p>
-                        <p className="text-[10px]" style={{ color: "var(--text-muted-warm)" }}>
+                        <p className="text-xs" style={{ color: "var(--text-muted-warm)" }}>
                           {new Date(item.readyDate).toLocaleDateString("tr-TR")} · {item.agingDays} gün
                         </p>
                       </div>
@@ -110,7 +116,7 @@ export function DashboardCharts() {
                         background: isReady ? "rgba(52,211,153,0.12)" : item.daysLeft <= 7 ? "rgba(250,204,21,0.12)" : "rgba(167,139,250,0.12)",
                         color: isReady ? "#059669" : item.daysLeft <= 7 ? "#b45309" : "#7c3aed",
                       }}>
-                        {isReady ? "Hazır" : `${item.daysLeft}g kaldı`}
+                        {isReady ? "Hazır" : `${item.daysLeft} gün kaldı`}
                       </span>
                     </div>
                   </Link>

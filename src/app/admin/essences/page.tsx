@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,8 +12,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { StockBadge, GenderBadge } from "@/components/admin/StockBadge"
 import { useConfirm } from "@/components/admin/ConfirmDialog"
 import { api, fmtMl } from "@/lib/client-api"
+import { matchesQuery } from "@/lib/text"
 import { toast } from "sonner"
-import { Plus, Search, Droplets, Pencil, Trash2, Download, Calculator, ArrowUpDown, Scale } from "lucide-react"
+import { Plus, Search, Droplets, Pencil, Trash2, Download, Calculator, ArrowUpDown, Scale, History } from "lucide-react"
 
 type Status = "MEVCUT" | "AZ_STOK" | "BITTI" | "YETERSIZ" | "TUTARSIZ"
 interface Essence {
@@ -61,6 +63,18 @@ export default function EssencesPage() {
     <Suspense fallback={null}>
       <EssencesInner />
     </Suspense>
+  )
+}
+
+/** Kalan stoğun başlangıca oranı (yeni şişe eklenmişse %100'de sınırlanır). */
+function StockLevel({ essence: e }: { essence: Essence }) {
+  const full = Math.max(e.initialVolumeMl, e.currentVolumeMl)
+  const pct = full > 0 ? Math.max(0, Math.min(100, (e.currentVolumeMl / full) * 100)) : 0
+  const color = e.status === "BITTI" ? "#b91c1c" : e.status === "AZ_STOK" ? "#a16207" : "#15803d"
+  return (
+    <div className="mt-1.5 h-1 w-20 rounded-full overflow-hidden" style={{ background: "var(--secondary)" }} aria-hidden="true">
+      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
+    </div>
   )
 }
 
@@ -222,9 +236,8 @@ function EssencesInner() {
   }
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase("tr-TR")
     const list = essences.filter((e) => {
-      if (q && !e.name.toLocaleLowerCase("tr-TR").includes(q) && !(e.supplier ?? "").toLocaleLowerCase("tr-TR").includes(q)) return false
+      if (!matchesQuery([e.name, e.supplier], search)) return false
       if (!statusFilter) return true
       if (statusFilter === "TUTARSIZ") return Math.abs(e.ledgerDiffMl) > 0.01
       return e.status === statusFilter
@@ -263,14 +276,14 @@ function EssencesInner() {
       </p>
     ) : null
   const sortTh = (k: SortKey, children: React.ReactNode) => (
-    <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={muted} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+    <th className="text-left px-4 py-3 text-xs font-medium" style={muted} aria-sort={sort.key === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => setSort((s) => (s.key === k ? { key: k, dir: (s.dir * -1) as 1 | -1 } : { key: k, dir: k === "name" || k === "status" ? 1 : -1 }))} className="inline-flex items-center gap-1 hover:text-[var(--charcoal)]">
         {children} <ArrowUpDown size={11} aria-hidden />
       </button>
     </th>
   )
   const th = (children?: React.ReactNode) => (
-    <th className="text-left px-4 py-3 text-xs uppercase tracking-wider font-medium" style={muted}>
+    <th className="text-left px-4 py-3 text-xs font-medium" style={muted}>
       {children}
     </th>
   )
@@ -283,8 +296,9 @@ function EssencesInner() {
             Esanslar
           </h1>
           <p className="text-sm mt-1" style={muted}>
-            {essences.length} esans · {essences.filter((e) => e.status === "BITTI").length} bitti · {essences.filter((e) => e.status === "AZ_STOK").length} az stok
-            {inconsistentCount > 0 && ` · ${inconsistentCount} tutarsız`}
+            {loading
+              ? "Yükleniyor..."
+              : `${essences.length} esans, ${essences.filter((e) => e.status === "BITTI").length} bitti, ${essences.filter((e) => e.status === "AZ_STOK").length} az stokta${inconsistentCount > 0 ? `, ${inconsistentCount} tutarsız` : ""}`}
           </p>
         </div>
         <div className="flex gap-2 shrink-0 flex-wrap">
@@ -336,8 +350,8 @@ function EssencesInner() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[860px]">
+          <div className="relative overflow-x-auto">
+            <table className="rtable w-full text-sm md:min-w-[860px]">
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--ivory)" }}>
                   {sortTh("name", "Esans Adı")}
@@ -355,28 +369,29 @@ function EssencesInner() {
                   const inconsistent = Math.abs(e.ledgerDiffMl) > 0.01
                   return (
                     <tr key={e.id} style={{ borderBottom: i < filtered.length - 1 ? "1px solid var(--border)" : "none" }}>
-                      <td className="px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
+                      <td className="rt-title px-4 py-3 font-medium" style={{ color: "var(--charcoal)" }}>
                         {e.name}
                         <span className="block text-[11px] font-normal" style={muted}>
                           {e._count?.batches ?? 0} parti · eşik {fmtMl(e.minimumStockThresholdMl)}
                         </span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Cinsiyet" className="px-4 py-3">
                         <GenderBadge gender={e.genderCategory} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-sm" style={{ color: e.currentVolumeMl <= 0 ? "#b91c1c" : "var(--charcoal)" }}>
+                      <td data-label="Kalan" className="px-4 py-3 font-mono text-sm" style={{ color: e.currentVolumeMl <= 0 ? "#b91c1c" : "var(--charcoal)" }}>
                         {fmtMl(e.currentVolumeMl)}
+                        <StockLevel essence={e} />
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs" style={muted}>
+                      <td data-label="Kullanılan" className="px-4 py-3 font-mono text-xs" style={muted}>
                         {fmtMl(e.totalUsedMl)}
                       </td>
-                      <td className="px-4 py-3 text-xs" style={muted}>
+                      <td data-label="Tedarikçi" className={`px-4 py-3 text-xs ${e.supplier ? "" : "rt-empty"}`} style={muted}>
                         {e.supplier ?? "—"}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs" style={muted}>
+                      <td data-label="₺/ml" className={`px-4 py-3 font-mono text-xs ${e.pricePerMl != null ? "" : "rt-empty"}`} style={muted}>
                         {e.pricePerMl != null ? `₺${e.pricePerMl.toFixed(2)}` : "—"}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Durum" className="px-4 py-3">
                         <div className="flex flex-col items-start gap-1">
                           <StockBadge status={e.status} />
                           {inconsistent && (
@@ -386,8 +401,11 @@ function EssencesInner() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="rt-actions px-4 py-3">
                         <div className="flex items-center gap-1.5">
+                          <Link href={`/admin/stock-movements?essence=${e.id}`} className="p-1.5 rounded hover:bg-gray-100 max-md:min-w-10 max-md:min-h-10 inline-flex items-center justify-center" aria-label={`${e.name} stok geçmişi`} title="Stok geçmişi">
+                            <History size={13} style={muted} />
+                          </Link>
                           <button type="button" onClick={() => openCapacity(e)} className="text-xs px-2 py-1 rounded border hover:bg-blue-50" style={{ borderColor: "rgba(96,165,250,0.5)", color: "#1d4ed8" }} title="Kaç şişe üretilebilir?" aria-label={`${e.name}: kaç şişe üretilebilir?`}>
                             <Calculator size={12} />
                           </button>
@@ -398,7 +416,7 @@ function EssencesInner() {
                               setAdjustAmount(String(e.currentVolumeMl))
                               setAdjustReason("")
                             }}
-                            className="text-xs px-2 py-1 rounded border hover:bg-amber-50"
+                            className="text-xs px-2 py-1 rounded border whitespace-nowrap hover:bg-amber-50"
                             style={{ borderColor: "rgba(201,168,92,0.5)", color: "#8B7140" }}
                             aria-label={`${e.name} stoğunu düzelt`}
                           >
